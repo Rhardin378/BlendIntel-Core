@@ -28,7 +28,7 @@ BlendIntel Core transforms natural language nutrition queries into personalized 
 
 ### 💬 **Conversational AI Response**
 
-- **GPT-3.5 Turbo**: Generates natural language explanations for recommendations
+- **GPT-5.4 mini**: Generates optional explanations; ranked results still display if generation fails
 - **Nutrition-Focused**: Highlights protein content, macros, allergens, and portion sizes
 - **Top 5 Alternatives**: Provides options for dietary restrictions and preferences
 
@@ -49,7 +49,7 @@ User Input (Text)
     ↓
 [BGE Reranker] → Top 10 Results (relevance scoring)
     ↓
-[GPT-3.5 Turbo] → Natural Language Response
+[GPT-5.4 mini] → Optional Natural Language Response
     ↓
 Frontend Display:
   - AI Conversational Response
@@ -164,7 +164,7 @@ node scripts/upload-to-pinecone.js
 | **Vector DB**  | Pinecone (Serverless)                   | Semantic search at scale          |
 | **Embeddings** | OpenAI text-embedding-3-small           | 512d vectors, $0.00002/1K tokens  |
 | **Reranker**   | Pinecone Inference (bge-reranker-v2-m3) | Precision relevance scoring       |
-| **LLM**        | OpenAI GPT-3.5 Turbo                    | Natural language responses        |
+| **LLM**        | OpenAI GPT-5.4 mini                     | Optional natural language responses |
 | **Analytics**  | Vercel Analytics                        | Search tracking & insights        |
 | **Language**   | TypeScript/JavaScript                   | Type-safe development             |
 
@@ -205,6 +205,8 @@ node scripts/upload-to-pinecone.js
 ```env
 # OpenAI API
 OPENAI_API_KEY=your_openai_key_here
+# Optional server-side override for the explanation model
+# OPENAI_CHAT_MODEL=gpt-5.4-mini
 
 # Pinecone Vector Database
 PINECONE_API_KEY=your_pinecone_key_here

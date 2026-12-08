@@ -22,9 +22,12 @@ export function AIResponse() {
       </div>
       <div className="flex-1 max-w-[80%]">
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm hover:shadow-md transition-shadow">
-          <AIResponseText text={results.aiResponse} />
-
-          <div className="border-t border-gray-200 mb-4"></div>
+          {results.aiResponse && (
+            <>
+              <AIResponseText text={results.aiResponse} />
+              <div className="border-t border-gray-200 mb-4"></div>
+            </>
+          )}
 
           <TopRecommendation />
 

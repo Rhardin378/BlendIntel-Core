@@ -2,8 +2,11 @@
 
 **Goal:** Refactor BlendIntel into a multi-tool nutrition & recommendation system: Supabase Postgres ledger, deterministic macro math, intent router, golden eval suite, fast mobile counter UI.
 
-**Timebox:** 6–10 hours total  
-**Persona:** Buildable from Cursor mobile / floor (FDE-style); scrape = rare laptop/CI job
+**Timebox:** 6–10 hours for the first implementation pass. Full catalog coverage is a release gate, not a timebox shortcut.
+
+**Workflow:** Build and review from Cursor mobile against cloud staging; run the scraper and refresh jobs remotely.
+
+**Start here:** [Implementation tickets](v2-implementation-tickets.md). Start with **V2-01** (inventory and tests); keep `/search` on v1 until the catalog, eval, and preview gates pass.
 
 ---
 
@@ -12,12 +15,13 @@
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
 | Data store | **Supabase Postgres + pgvector** | Corporate-shaped SoR; remote-only (no local Postgres) |
-| Modifiers | **Curated deltas** (hand-verified top enhancers + milk/sweetener swaps) | Scrapers lack real customization nutrition; eval-safe |
-| Sizes | **20 / 32 / 44 oz** (+ kids `12` if present) | Match scraped reality (not 40oz) |
+| Catalog | **Fresh scrape + fresh embeddings for all publicly listed menu items and ingredients** | Live discovery, not v1 fixture counts, defines coverage |
+| Modifiers | **Small set of verified deltas** | Ingredient serving nutrition does not establish a swap or removal delta |
+| Servings | **Preserve each published serving** | Includes 12/20/32/44 oz where listed, and non-oz bowl and Power Eats servings |
 | Pinecone | **Drop from v2 hot path** | Simplify ops; semantic via pgvector |
-| LLM role | **Route + explain only** | Zero LLM math for calories/protein/carbs/fat/sugar |
+| LLM role | **Embeddings for soft ranking; no generative call required for cutover** | Server routes and calls the tools; structured cards render deterministic numbers |
 | Agents | **Intent router + tools** (not agent swarm) | Latency + auditability |
-| Floor workflow | Cloud Supabase + one init SQL + idempotent sync scripts | No desktop migration theater |
+| Floor workflow | Cloud Supabase + checked-in SQL + remote refresh workflow | No desktop database or scraper required |
 
 ---
 
@@ -27,8 +31,8 @@
 
 | Asset | Path | Use in v2 |
 |-------|------|-----------|
-| Smoothie scraper | [`scrapers/smoothies.js`](../scrapers/smoothies.js) | Base menu ingest (hash sync) |
-| Ingredient catalog | [`data/scrapedData/ingredients.json`](../data/scrapedData/ingredients.json) | Seed curated modifiers (macros reference) |
+| Existing scrapers | [`scrapers/smoothies.js`](../scrapers/smoothies.js), [`scrapers/SmoothieBowls.js`](../scrapers/SmoothieBowls.js), [`scrapers/ingredients.js`](../scrapers/ingredients.js) | Reuse detail extraction; add live discovery and Power Eats extraction |
+| Existing JSON | [`data/scrapedData/`](../data/scrapedData/) | Historical comparison fixtures, not the fresh catalog or proof of a modifier delta |
 | Zod shapes | [`schemas/smoothieSchema.ts`](../schemas/smoothieSchema.ts) | Validate scrape → DB rows |
 | Macro UI | [`NutritionGrid.tsx`](../src/app/search/components/shared/NutritionGrid.tsx), [`ResultCard.tsx`](../src/app/search/components/results/ResultCard.tsx), [`TopRecommendation.tsx`](../src/app/search/components/results/TopRecommendation.tsx) | Counter cards (+ sugar) |
 | Types seed | [`menuItem.ts`](../src/app/types/menuItem.ts) | Extend for modifiers / breakdown |
@@ -39,23 +43,23 @@
 
 | Asset | Change |
 |-------|--------|
-| [`nutritionSearchRerank/route.ts`](../src/app/api/nutritionSearchRerank/route.ts) | Replace with router + tools; GPT never receives numbers to “compute” |
+| [`nutritionSearchRerank/route.ts`](../src/app/api/nutritionSearchRerank/route.ts) | Move the UI to the new router + tools after preview sign-off; retain v1 for rollback |
 | [`embed.js`](../scripts/embed.js) / upload scripts | Become Supabase sync + embed upsert |
-| Upload sanitize logic | Move into typed DB writers (sizes flattened into `smoothie_sizes`) |
+| Upload sanitize logic | Move into typed DB writers; persist each serving in `menu_item_servings` |
 
-### Delete / deprecate (after v2 path works)
+### Deprecate after cutover
 
 | Asset | Why |
 |-------|-----|
-| Pinecone client as required runtime | [`libs/pinecone.ts`](../libs/pinecone.ts), env `PINECONE_*` |
-| [`/api/nutritionSearch`](../src/app/api/nutritionSearch/route.ts) | Superseded by recommend API |
+| Pinecone as a dependency for the v2 path | No credentials required to run v2; keep the v1 endpoints and client through rollout |
+| [`/api/nutritionSearch`](../src/app/api/nutritionSearch/route.ts) | Superseded for the main UI by the recommend API |
 | Treating baked scrape as only nutrition story | Keep scrapes as **base** rows; modifiers live in curated table |
 
 ### Explicit non-goals (timebox)
 
 - Full Playwright scrape of live customization panels  
 - Perfect milk remove/swap without SK official feed  
-- Bowls / power eats parity (smoothies-first)  
+- Store-specific menus and verified customization for every item (all public menu items are still scraped, embedded, and eligible for base lookup)
 - Local Docker Postgres  
 - True multi-agent swarm / LangGraph  
 
@@ -68,7 +72,7 @@ flowchart TD
   User[MobileCounterUI] --> API["POST /api/recommend"]
   API --> Router[IntentRouter]
   Router -->|A_exact| SQL[DeterministicSQLTool]
-  Router -->|B_goal| Hybrid[SemanticCandidates]
+  Router -->|B_goal| Hybrid[FilterThenRankEligibleServings]
   Hybrid --> SQL
   Router -->|C_customize| Calc[BasePlusDeltaMath]
   SQL --> DB[(SupabasePostgres)]
@@ -77,77 +81,75 @@ flowchart TD
   Vec --> DB
   SQL --> Cards[StructuredMacroCards]
   Calc --> Cards
-  Cards --> LLM[OptionalExplainCopy]
-  LLM --> User
+  Cards --> User
 ```
 
-**Invariant:** Every calorie/protein/carb/fat/sugar on screen comes from SQL/TS. LLM only narrates already-computed structures.
+**Invariant:** Every calorie/protein/carb/fat/sugar on screen comes from SQL/TS. Missing nutrition stays unavailable. Ingredient vectors are searchable separately and never compete with menu items in recommendations.
 
 ---
 
 ## Sprint 1 — Schema & deterministic scraper + hash sync
 
-**Budget:** ~2–2.5h
+**First-pass budget:** 4.5h. Inventory the live source first; report extraction gaps before committing to a cutover date.
 
 ### Create
 
 | Path | Purpose |
 |------|---------|
-| `supabase/migrations/001_init.sql` | Tables + indexes + `vector` extension (paste once in SQL editor = mobile-friendly) |
-| `supabase/seed/modifiers_curated.json` | ~10–15 enhancers / milk / sweetener deltas by size |
-| `scripts/sync-menu.ts` | Load scrape JSON → hash → upsert changed rows only |
-| `scripts/embed-pgvector.ts` | Embed smoothie text → `embeddings` table |
+| `supabase/migrations/001_init.sql` | Catalog tables, constraints, and `vector` extension |
+| `scrapers/discover.js`, `scrapers/scrape-catalog.js` | Live inventory, extraction, and coverage reports |
+| `scripts/sync-menu.ts` | Load reviewed snapshot → hash → upsert changed rows only |
+| `scripts/embed-pgvector.ts` | Embed every active menu item and every listed ingredient into `embeddings` |
 | `libs/db.ts` | Supabase JS client (service role for sync; anon/server for API) |
-| `libs/macros.ts` | Pure TS: `applyModifiers(base, deltas[])` → totals + line items |
 | `.env.example` | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY` |
 
 ### Modify
 
 | Path | Change |
 |------|--------|
-| [`package.json`](../package.json) | Add `@supabase/supabase-js`, `tsx`; scripts `sync:menu`, `embed:db` |
-| [`scrapers/smoothies.js`](../scrapers/smoothies.js) | Normalize size keys (`"12"` → `small(12 oz)`); write under `data/scrapedData/` |
-| [`schemas/smoothieSchema.ts`](../schemas/smoothieSchema.ts) | Align with DB size enum / hash payload |
+| [`package.json`](../package.json) | Add Puppeteer, Vitest, `@supabase/supabase-js`, `tsx`; expose test, sync, and embed commands |
+| [`scrapers/`](../scrapers/) | Reuse smoothie, bowl, and ingredient extraction; add Power Eats and shared menu detail handling; write staging artifacts |
+| [`schemas/`](../schemas/) | Reuse source schemas; validate canonical records with published servings and explicit missing values |
 
 ### Schema (normalized)
 
 ```text
-smoothies(id, slug, name, category, description, ingredients text[], allergens text[],
-          payload_hash text, source_updated_at, created_at, updated_at)
+menu_items(id, source_url, name, category, description, ingredients, allergens,
+           active, payload_hash)
 
-smoothie_sizes(id, smoothie_id FK, size_key, size_oz int,
-               calories, protein_g, carbs_g, fat_g, sugar_g, fiber_g, ...)
+menu_item_servings(id, menu_item_id FK, serving_key, serving_label, size_oz nullable,
+                   calories, protein_g, carbs_g, fat_g, sugar_g, fiber_g, ...)
 
-modifiers(id, slug, name, kind enum[enhancer|base_swap|sweetener|remove],
-          size_key nullable,  -- null = same delta all sizes OR per-row variants
+ingredients(id, source_url, name, serving_label, nutrition, allergens, active, payload_hash)
+
+modifiers(id, name, kind, menu_item_serving_id FK, verified_source,
           delta_calories, delta_protein_g, delta_carbs_g, delta_fat_g, delta_sugar_g,
-          replaces_slug nullable,  -- for swaps
-          notes, payload_hash)
+          payload_hash)
 
-embeddings(smoothie_id PK/FK, embedding vector(512), model text, content_hash)
+embeddings(id, menu_item_id nullable FK, ingredient_id nullable FK,
+           embedding vector(512), model, content_hash)
 ```
 
-Use **cosine** ivfflat/hnsw on `embeddings.embedding` (512d to reuse current embedding practice).
+Each vector belongs to exactly one item or ingredient. Use exact cosine search at this catalog size; no approximate vector index for the first release.
 
 ### Hash sync
 
-- `payload_hash = sha256(canonicalJSON(smoothie + sizes))`
-- Upsert only when hash differs or row missing
-- Log: `inserted / updated / unchanged` counts (floor-friendly)
+- Hash canonical source-backed payloads; upsert one item and its servings transactionally only when changed. Report `inserted / updated / unchanged`.
+- Hash the embedding input and model configuration separately. On the first v2 run, embed all active records; reruns only fill missing or stale vectors. Report coverage by entity type.
 
 ### Edge cases
 
-- Duplicate names / trademark symbols → stable `slug`
-- Missing `sizeInformation` → skip with warning, don’t invent macros
-- Identical 20oz vs 32oz scrape bug → flag in sync log (`size_anomaly`); do not “fix” with LLM
-- Curated modifier must declare size or explicit “flat serving”
+- Deduplicate by stable source identity, not display name or array position.
+- Distinguish legitimately unpublished macros from extraction errors; retain the record in both the audit and catalog when confirmed unpublished.
+- Verify that nutrition came from the selected size panel; investigate identical values without assuming they're wrong.
+- A partial scrape must not deactivate prior items or qualify for publication.
 
 ### Definition of Done
 
 - [ ] `001_init.sql` applied on cloud Supabase  
-- [ ] `npm run sync:menu` upserts smoothies + sizes idempotently  
-- [ ] Curated modifiers seeded  
-- [ ] `npm run embed:db` fills pgvector for smoothies  
+- [ ] Reviewed live manifest reconciles all menu and ingredient IDs without unresolved extraction failures
+- [ ] `npm run sync:menu` imports menu items, servings, and ingredients idempotently
+- [ ] `npm run embed:db` produces a current vector for every active item and ingredient
 - [ ] No Pinecone required for sync path  
 - [ ] README snippet: env vars + “run SQL once in dashboard”
 
@@ -155,36 +157,32 @@ Use **cosine** ivfflat/hnsw on `embeddings.embedding` (512d to reuse current emb
 
 ## Sprint 2 — Intent router & deterministic SQL/TS tools
 
-**Budget:** ~2.5–3h
+**First-pass budget:** 2.5h
 
 ### Create
 
 | Path | Purpose |
 |------|---------|
-| `src/app/api/recommend/route.ts` | Single entry: rate limit → route → tools → optional explain |
-| `libs/agents/router.ts` | Fast classify → `exact` \| `goal` \| `customize` (LLM structured output **or** regex/heuristic first, LLM fallback) |
+| `src/app/api/recommend/route.ts` | Single entry: validate → route → invoke typed server-side tools |
+| `libs/agents/router.ts` | Deterministic classification → `exact` \| `goal` \| `customize`, or clarify |
 | `libs/agents/tools/sqlLookup.ts` | Exact name/size → row macros |
 | `libs/agents/tools/goalFilter.ts` | SQL filters (kcal max, protein min, allergen/ingredient exclusions) |
-| `libs/agents/tools/semanticSearch.ts` | Embed query → pgvector topK → ID list |
+| `libs/agents/tools/semanticSearch.ts` | Embed soft preferences → rank eligible menu item IDs in pgvector |
 | `libs/agents/tools/customize.ts` | Load base size + apply `libs/macros.ts` deltas; return breakdown |
 | `src/app/types/recommend.ts` | Request/response: intent, candidates, `macroBreakdown`, `modifierDiffs` |
+| `libs/macros.ts`, `supabase/seed/modifiers_curated.json` | Pure signed-delta arithmetic and source-verified modifier records |
 
-### Modify
-
-| Path | Change |
-|------|--------|
-| [`SearchContext.tsx`](../src/contexts/SearchContext.tsx) | Point fetch at `/api/recommend` |
-| Rerank route | Deprecate or thin-proxy to recommend for compat |
+Leave the v1 route and UI in place until Sprint 4.
 
 ### Tool contracts
 
-**A — Exact:** parse size + name → `smoothie_sizes` only  
-**B — Goal:** `semanticSearch` candidate IDs ∩ SQL `WHERE calories <= $1 AND protein_g >= $2 AND NOT ingredients @> ...`  
-**C — Customize:** base macros + Σ modifier deltas; response includes `lines: [{label, delta_*}]` and `total_*`
+- **A — Exact:** Parse item and serving → `menu_item_servings`, no model call.
+- **B — Goal:** Apply hard limits and ingredient exclusions to eligible servings in SQL, then rank those IDs by soft similarity before taking top K.
+- **C — Customize:** Base macros + sum of modifier deltas; response includes `lines: [{label, delta_*}]` and `total_*`.
 
 ### Edge cases
 
-- Ambiguous size → default **32 oz** and state it in response  
+- Omitted size → state the 32 oz default where offered; an explicit unavailable size never silently falls back
 - Conflicting constraints (impossible) → empty set + explicit reason (no hallucinated drink)  
 - Unknown modifier slug → error tool result, don’t invent delta  
 - Router misfile → tools still return structured errors; eval catches
@@ -193,23 +191,22 @@ Use **cosine** ivfflat/hnsw on `embeddings.embedding` (512d to reuse current emb
 
 - [ ] `/api/recommend` returns structured macros for A/B/C  
 - [ ] Unit tests on `libs/macros.ts` (pure) pass  
-- [ ] LLM path cannot change numeric fields (compose explain from frozen JSON)  
-- [ ] Goal queries filter in SQL after semantic shortlist  
-- [ ] Sub-second path for exact lookup (no rerank/GPT required)
+- [ ] Numeric fields come exclusively from source data and deterministic code
+- [ ] Goal queries filter in SQL before semantic ranking and limiting
+- [ ] Exact lookup makes no model calls; measure latency on preview
 
 ---
 
 ## Sprint 3 — Golden dataset & automated eval suite
 
-**Budget:** ~1.5–2h
+**First-pass budget:** 1.5h
 
 ### Create
 
 | Path | Purpose |
 |------|---------|
 | `evals/golden-dataset.json` | 25 counter queries |
-| `evals/recommend.eval.ts` | Vitest runner against local/staging API or in-process tools |
-| `vitest.config.ts` | Node env |
+| `evals/recommend.eval.test.ts` | In-process Vitest suite with fixed expectations and provider boundaries stubbed; separate staging smoke |
 
 ### Modify
 
@@ -221,7 +218,7 @@ Use **cosine** ivfflat/hnsw on `embeddings.embedding` (512d to reuse current emb
 
 | Bucket | Count | Assert |
 |--------|-------|--------|
-| Exact calorie/protein for named + size | 8 | `total_*` == DB row |
+| Exact calorie/protein for named + size | 8 | `total_*` matches independently checked fixture values |
 | Goal constraints | 7 | All returned rows satisfy filters |
 | Modifier add / swap / remove | 7 | Totals == base + curated deltas |
 | Router precision | 3 | Expected intent label |
@@ -245,31 +242,30 @@ Use **cosine** ivfflat/hnsw on `embeddings.embedding` (512d to reuse current emb
 
 ## Sprint 4 — Mobile counter UI polish & Vercel deploy check
 
-**Budget:** ~1.5–2h
+**First-pass budget:** 1.5h
 
 ### Create / modify
 
 | Path | Purpose |
 |------|---------|
-| Extend [`NutritionGrid.tsx`](../src/app/search/components/shared/NutritionGrid.tsx) | Add **sugar**; optional fiber |
-| New `ModifierDiff.tsx` (under `shared/` or `results/`) | Show `+/-` macro lines for customizations |
-| [`SearchPageContent.tsx`](../src/app/search/SearchPageContent.tsx) / results | Emphasize cards over chat essay; keep input thumb-friendly |
+| Extend [`NutritionGrid.tsx`](../src/app/search/components/shared/NutritionGrid.tsx) | Display calories, protein, carbs, fat, and sugar |
+| `src/app/search/components/shared/ModifierDiff.tsx` | Show `+/-` macro lines for verified customizations |
+| [`SearchPageContent.tsx`](../src/app/search/SearchPageContent.tsx), [`SearchContext.tsx`](../src/contexts/SearchContext.tsx) | Keep input thumb-friendly and linkable; wire to `/api/recommend` |
 | [`EmptyState.tsx`](../src/app/search/components/states/EmptyState.tsx) | Counter-style chips (exact / goal / customize examples) |
-| README deploy section | Supabase env on Vercel; preview URL for floor demos |
+| `.github/workflows/catalog-refresh.yml`, [`README.md`](../README.md) | Remote refresh, staging environment, preview, and rollback |
 
 ### Edge cases
 
-- Long AI text shouldn’t push macros below fold — macros first  
-- 429 demo limit: keep or raise for pilot  
-- Offline/failure: show SQL/tool error string, never fake numbers  
+- Keep structured cards first; no generated explanation required.
+- Offline or failed lookup: show a clear, user-facing error, never internal tool details or fake numbers.
 
 ### Definition of Done
 
 - [ ] Mobile viewport: query → macro card visible without hunting  
 - [ ] Modifier diffs visible for intent C  
 - [ ] Vercel preview builds with Supabase env  
-- [ ] Smoke: 3 golden queries via production/preview URL  
-- [ ] Pinecone optional/removed from required env for app runtime  
+- [ ] Phone smoke covers smoothie + non-smoothie lookups, goal filtering, and supported/unsupported customizations
+- [ ] Catalog coverage and eval gates pass; v2 preview works without Pinecone credentials before cutover
 
 ---
 
@@ -277,9 +273,9 @@ Use **cosine** ivfflat/hnsw on `embeddings.embedding` (512d to reuse current emb
 
 | Activity | Where |
 |----------|--------|
-| Apply `001_init.sql` | Supabase SQL editor (once) |
+| Apply checked-in SQL migrations | Hosted Supabase SQL editor |
 | Day-to-day code | Cursor mobile against remote preview/dev |
-| `sync:menu` / scrape | Laptop or CI when menu changes |
+| Scrape / sync / embed | Remote workflow; review coverage before publishing |
 | `npm run eval` | After any router/macro change |
 | Demo | Vercel preview on phone |
 
@@ -291,11 +287,13 @@ Use **cosine** ivfflat/hnsw on `embeddings.embedding` (512d to reuse current emb
 
 | Sprint | Hours |
 |--------|-------|
-| 1 Schema + sync + curated seed + embed | 2.5 |
-| 2 Router + tools + API | 3 |
-| 3 Golden + Vitest | 2 |
-| 4 UI + deploy smoke | 2 |
-| **Total** | **~9.5** (cut bowls, extra agents, full scrape if over) |
+| 1 Live inventory + scrape + schema + sync + embed | 4.5 |
+| 2 Router + tools + verified deltas | 2.5 |
+| 3 Golden eval | 1.5 |
+| 4 Mobile UI + remote workflow + preview smoke | 1.5 |
+| **Total** | **10h first-pass target** |
+
+If catalog discovery reveals new layouts or gaps that exceed the first-pass budget, ship reviewable tickets and keep v1 live. Don't reduce the coverage definition to meet the clock.
 
 ---
 
@@ -310,4 +308,4 @@ Use **cosine** ivfflat/hnsw on `embeddings.embedding` (512d to reuse current emb
 
 ## Next step after plan approval
 
-Execute Sprint 1 first: Supabase project + `001_init.sql` + sync script + curated modifiers seed.
+Start with [V2-01: Inventory the live menu and establish the test harness](v2-implementation-tickets.md#v2-01--inventory-the-live-menu-and-establish-the-test-harness). Review that inventory before certifying a full scrape or embedding run.
