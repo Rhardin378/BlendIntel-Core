@@ -6,6 +6,7 @@ import OpenAI from "openai";
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY || "",
 });
+const CHAT_MODEL = process.env.OPENAI_CHAT_MODEL?.trim() || "gpt-5.4-mini";
 
 // Rate limiter storage
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
@@ -181,26 +182,40 @@ export async function POST(request: NextRequest) {
         ? "smoothie bowls"
         : "power eats";
 
-    const response = await openai.chat.completions.create({
-      model: "gpt-3.5-turbo",
-      messages: [
-        {
-          role: "system",
-          content:
-            "You are a helpful nutrition assistant at Smoothie King. Provide friendly, concise recommendations based on the options found. Focus on how well they match the customer's request.",
-        },
-        {
-          role: "user",
-          content: `Customer asked: "${query}"\n\nTop 5 ${categoryDisplayName}:\n${JSON.stringify(
-            topFiveResults,
-            null,
-            2
-          )}\n\nProvide a brief, friendly response explaining why these top 5 ${categoryDisplayName} are a great match for their request. Mention key nutrition facts and any important allergen information.`,
-        },
-      ],
-      temperature: 0.7,
-      max_tokens: 250,
-    });
+    let aiResponse = "";
+    if (topFiveResults.length > 0) {
+      try {
+        const response = await openai.chat.completions.create(
+          {
+            model: CHAT_MODEL,
+            messages: [
+              {
+                role: "system",
+                content:
+                  "You are a nutrition assistant. Briefly explain how the retrieved items match the request. Use only the supplied nutrition and allergen data; do not calculate, estimate, or invent values.",
+              },
+              {
+                role: "user",
+                content: `Customer asked: "${query}"\n\nRetrieved ${categoryDisplayName}:\n${JSON.stringify(
+                  topFiveResults
+                )}`,
+              },
+            ],
+            max_completion_tokens: 250,
+          },
+          { timeout: 4_000, maxRetries: 0 }
+        );
+        aiResponse = response.choices[0]?.message.content?.trim() ?? "";
+      } catch (error) {
+        // The ranked items and nutrition data don't depend on the explanation.
+        console.warn(
+          "Search explanation unavailable",
+          error instanceof OpenAI.APIError
+            ? { status: error.status, code: error.code }
+            : undefined
+        );
+      }
+    }
 
     return NextResponse.json(
       {
@@ -210,7 +225,7 @@ export async function POST(request: NextRequest) {
         topFive: topFiveResults,
         allResults: rankedDocs,
         total: rankedDocs.length,
-        aiResponse: response.choices[0].message.content,
+        aiResponse,
         reranked: true,
       },
       {
