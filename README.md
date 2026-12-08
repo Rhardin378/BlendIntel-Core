@@ -240,6 +240,20 @@ npm run dev
 # Open http://localhost:3000/search
 ```
 
+### Inventory the public catalog (BlendIntel v2)
+
+From a Linux shell with Node.js 22 and [Chromium's system libraries](https://pptr.dev/troubleshooting#chrome-doesnt-launch-on-linux):
+
+```bash
+npm ci
+npm exec -- puppeteer browsers install chrome-headless-shell
+npm run catalog:discover
+```
+
+The command needs no API keys. It reads the public menu and ingredient lists exposed by product customizers, prints counts and sample links, and writes `artifacts/catalog/<run-id>/manifest.json` only if all expected sources pass validation. Keep the manifest out of Git and review its category counts and ingredient-source differences before using it for nutrition extraction. An incomplete listing fails the command rather than silently dropping items.
+
+Dependency installs skip the browser download; install it explicitly for live discovery. PR CI type-checks and runs `npm test` against fixtures without Chromium or live requests. Vercel still handles the build and preview.
+
 ### Testing the API
 
 **Text Search:**

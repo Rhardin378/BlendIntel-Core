@@ -20,7 +20,6 @@ const openai = new OpenAI({
  */
 export async function createEmbedding(text, dimensions = 512) {
   try {
-    console.log(process.env.OPENAI_API_KEY);
     const response = await openai.embeddings.create({
       model: "text-embedding-3-small",
       input: text,
