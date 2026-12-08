@@ -1,8 +1,10 @@
 # BlendIntel v2 — Implementation tickets
 
-Start with **V2-01**. Each ticket is a reviewable change with a concrete artifact or test to show. The [implementation plan](v2-implementation-plan.md) defines the shared scope and architecture. This backlog does not open GitHub issues or change application code.
+Start with **V2-01**. Each ticket is a reviewable change with a concrete artifact or test to show. The [implementation plan](v2-implementation-plan.md) defines the shared scope and architecture. Use the linked GitHub issues to track implementation and review.
 
-**Review order:** V2-01 → 02 → 03 → 04 → 05 → 06 → 07 → 08 → 09. V2-03 can be reviewed while V2-02's live run is in progress. V2-07 can be developed against fixtures after V2-05's response contract is in place; complete the integration review after V2-06. Keep `/search` on v1 until the final ticket.
+**Review order:** [V2-01](https://github.com/Rhardin378/BlendIntel-Core/issues/8) → [V2-02](https://github.com/Rhardin378/BlendIntel-Core/issues/9) → [V2-03](https://github.com/Rhardin378/BlendIntel-Core/issues/10) → [V2-04](https://github.com/Rhardin378/BlendIntel-Core/issues/11) → [V2-05](https://github.com/Rhardin378/BlendIntel-Core/issues/12) → [V2-06](https://github.com/Rhardin378/BlendIntel-Core/issues/13) → [V2-07](https://github.com/Rhardin378/BlendIntel-Core/issues/14) → [V2-08](https://github.com/Rhardin378/BlendIntel-Core/issues/15) → [V2-09](https://github.com/Rhardin378/BlendIntel-Core/issues/16).
+
+V2-03 can be reviewed while V2-02's live run is in progress. V2-07 can be developed against fixtures after V2-05's response contract is in place; complete the integration review after V2-06. Keep `/search` on v1 until the final ticket.
 
 **Scope:** Every distinct food or drink item discoverable from the public Smoothie King menu being scraped (including smoothies, kids' items, bowls, Power Eats, and any additional category discovered), plus every entry discoverable on the public ingredient listing. The review baseline is the current site's discovered item and ingredient IDs, not old JSON counts. Store-specific availability, unlisted items, and unverified customizations are out of scope.
 
@@ -12,10 +14,11 @@ Start with **V2-01**. Each ticket is a reviewable change with a concrete artifac
 **Depends on:** None.
 
 - Use the existing Puppeteer approach, not a second browser stack. Add `puppeteer` and a minimal Vitest runner to `package.json` / `package-lock.json`; make the scraper entry point work under the repo's ESM setup. Add `scrapers/discover.js`, `tests/fixtures/catalog/discovery.json`, and `tests/catalog-discovery.test.ts`.
+- Add `.github/workflows/ci.yml` for PRs targeting `main`: run `npm ci`, `npm exec -- tsc --noEmit --incremental false`, and fixture-based `npm test`. Keep Vercel as the build/preview check. PR CI needs no provider credentials and must not run a live scrape, request embeddings, or write to Supabase; the manual refresh workflow belongs in V2-09. Keep repo-wide lint out of the required checks until the existing errors are fixed.
 - Enumerate menu categories/item links and ingredient entries, including pages or expandable sections exposed by the listings. Emit `artifacts/catalog/<run-id>/manifest.json` with source URLs, category membership, stable IDs, and discovered counts. Deduplicate by canonical detail URL for menu items; use stable source IDs or anchors where exposed for ingredients. For ingredients without a stable ID, use a normalized name scoped to the listing and fail on ambiguous collisions.
 - Remove API-key logging from `scripts/embed.js` and `libs/openai.js` before rerunning any embedding job. If a key has appeared in shared logs, rotate it. Keep raw crawl artifacts out of Git via `.gitignore`; commit only small fixtures.
 
-**Review / done:** `npm test` passes discovery tests for duplicate listings and stable IDs across listing order changes. A live manifest lists each source and category with counts and a sample URL/entry, including Power Eats. An empty, unreachable, or unrecognized expected listing fails the run; it doesn't look like a menu deletion. Reviewer signs off on the discovered scope before treating any counts as complete.
+**Review / done:** The PR shows a GitHub Actions check that passes type-checking and discovery tests without secrets, including duplicate listings and stable IDs across listing order changes. A live manifest lists each source and category with counts and a sample URL/entry, including Power Eats. An empty, unreachable, or unrecognized expected listing fails the run; it doesn't look like a menu deletion. Reviewer signs off on the discovered scope before treating any counts as complete.
 
 ### V2-02 · Scrape and normalize all menu items and ingredients
 **Depends on:** V2-01.
@@ -72,8 +75,9 @@ Start with **V2-01**. Each ticket is a reviewable change with a concrete artifac
 **Depends on:** V2-05, V2-06, V2-07.
 
 - Add `evals/golden-dataset.json` and `evals/recommend.eval.test.ts`; add `npm run eval` in `package.json`. Build on the fixture-based tests in earlier tickets: 8 exact, 7 goal, 7 customize, 3 routing/ambiguity. Use independently checked expected values from versioned fixtures, not values generated by the code under test. Exercise the real routing and tool logic with fixture data and stubbed provider boundaries.
+- Extend `.github/workflows/ci.yml` to run `npm run eval` as a PR check.
 
-**Review / done:** `npm test` and `npm run eval` run without paid APIs or staging credentials. Failures identify the query, expected intent/status, and mismatched numbers or constraints. Include a separate staging smoke for the real SQL/pgvector calls; do not make deterministic CI depend on a live model's ranking. A floor-reported bug gets a regression case before the fix.
+**Review / done:** `npm test` and all 25 golden cases pass in PR CI without paid APIs or staging credentials. Failures identify the query, expected intent/status, and mismatched numbers or constraints. Include a separate staging smoke for the real SQL/pgvector calls; do not make deterministic CI depend on a live model's ranking. A floor-reported bug gets a regression case before the fix.
 
 ## Sprint 4 — Mobile preview and cutover
 
