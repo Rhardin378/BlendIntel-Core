@@ -2,14 +2,13 @@ import fs from "fs";
 import path from "path";
 import { createEmbeddings } from "../libs/openai.js";
 import dotenv from "dotenv";
-import { fileURLToPath, pathToFileURL } from "url";
+import { fileURLToPath } from "url";
 
 // Resolve root (this file is in scripts/)
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
 
-console.log(process.env.OPEN_AI_API_KEY);
 // Helper to load and parse JSON or TS rule files
 async function loadJsonOrTs(filePath) {
   if (filePath.endsWith(".json")) {
@@ -24,7 +23,6 @@ async function loadJsonOrTs(filePath) {
 }
 
 async function embedAndSave({ name, filePath, textFn }) {
-  console.log(process.env.OPENAI_API_KEY);
   console.log(`Processing ${name}...`);
   const data = await loadJsonOrTs(filePath);
 

@@ -1,0 +1,71 @@
+{
+  "index": {
+    "navGroups": [
+      {
+        "label": "Smoothies",
+        "href": "/menu/smoothies/",
+        "items": [
+          { "label": "Kids", "href": "/menu/smoothies/kids/" },
+          { "label": "Be Well", "href": "/menu/smoothies/be-well/" }
+        ]
+      },
+      { "label": "Bowls", "href": "/menu/bowls/" },
+      { "label": "Food", "href": "/menu/food/" },
+      {
+        "label": "Grab and Go",
+        "href": "/menu/grab-and-go/",
+        "items": [
+          { "label": "Drinks", "href": "/menu/grab-and-go/drinks/" },
+          { "label": "Snacks", "href": "/menu/grab-and-go/snacks/" },
+          { "label": "Supplements", "href": "/menu/grab-and-go/supplements/" }
+        ]
+      }
+    ],
+    "featured": [
+      { "title": "Food", "href": "/menu/food/", "productCount": 1 },
+      { "title": "Grab and Go", "href": "/menu/grab-and-go/", "productCount": 3 }
+    ],
+    "smoothieCategories": [
+      { "title": "Kids", "href": "/menu/smoothies/kids/", "productCount": 1 }
+    ]
+  },
+  "sections": [
+    { "url": "/menu/smoothies/kids/", "slug": "kids", "products": [
+      { "id": "p-kids", "title": "Kiwi Blend", "slug": "kiwi-blend", "uri": "/menu/smoothies/kiwi-blend/", "card": "/menu/smoothies/kids/kiwi-blend/?ref=menu#facts" }
+    ] },
+    { "url": "/menu/smoothies/be-well/", "slug": "be-well", "products": [
+      { "id": "p-kids", "title": "Kiwi Blend", "slug": "kiwi-blend", "uri": "/menu/smoothies/kiwi-blend/", "card": "/menu/smoothies/kids/kiwi-blend/" },
+      { "id": "p-berry", "title": "Berry Blend", "slug": "berry-blend", "uri": "/menu/smoothies/berry-blend/", "card": "/menu/smoothies/be-well/berry-blend/" }
+    ] },
+    { "url": "/menu/bowls/", "slug": "bowls", "products": [
+      { "id": "p-bowl", "title": "Berry Bowl", "slug": "berry-bowl", "uri": "/menu/bowls/berry-bowl/", "card": "berry-bowl/" }
+    ] },
+    { "url": "/menu/food/", "slug": "food", "products": [
+      { "id": "p-toast", "title": "Avocado Toast", "slug": "toast", "uri": "/menu/food/toast/", "card": "toast/" }
+    ] },
+    { "url": "/menu/grab-and-go/drinks/", "slug": "drinks", "products": [
+      { "id": "p-drink", "title": "Bottled Water", "slug": "water", "uri": "/menu/smoothies/water/", "card": "/menu/grab-and-go/drinks/water/" }
+    ] },
+    { "url": "/menu/grab-and-go/snacks/", "slug": "snacks", "products": [
+      { "id": "p-snack", "title": "Protein Bar", "slug": "protein-bar", "uri": "/menu/smoothies/protein-bar/", "card": "/menu/grab-and-go/snacks/protein-bar/" }
+    ] },
+    { "url": "/menu/grab-and-go/supplements/", "slug": "supplements", "products": [
+      { "id": "p-supplement", "title": "Smoothie Mix", "slug": "smoothie-mix", "uri": "/menu/smoothies/smoothie-mix/", "card": "/menu/grab-and-go/supplements/smoothie-mix/" }
+    ] }
+  ],
+  "ingredientGroups": [
+    {
+      "name": "Fruit",
+      "slug": "fruit",
+      "items": [{ "databaseId": 10, "id": "another-representation", "title": "Kiwi", "slug": "kiwi" }]
+    },
+    {
+      "name": "Add-ons",
+      "slug": "add-ons",
+      "items": [
+        { "id": 10, "title": "Kiwi", "slug": "kiwi" },
+        { "id": 11, "title": "Oats", "slug": "oats" }
+      ]
+    }
+  ]
+}
