@@ -1,0 +1,60 @@
+{
+  "items": {
+    "smoothie": {
+      "id": "menu:p-berry",
+      "sourceId": "p-berry",
+      "name": "Berry Blend",
+      "url": "https://www.smoothieking.com/menu/smoothies/berry-blend/",
+      "categoryUrls": ["https://www.smoothieking.com/menu/smoothies/"]
+    },
+    "kids": {
+      "id": "menu:p-kids",
+      "sourceId": "p-kids",
+      "name": "Kiwi Blend",
+      "url": "https://www.smoothieking.com/menu/smoothies/kids/kiwi-blend/",
+      "categoryUrls": [
+        "https://www.smoothieking.com/menu/smoothies/",
+        "https://www.smoothieking.com/menu/smoothies/kids/"
+      ]
+    },
+    "bowl": {
+      "id": "menu:p-bowl",
+      "sourceId": "p-bowl",
+      "name": "Berry Bowl",
+      "url": "https://www.smoothieking.com/menu/bowls/berry-bowl/",
+      "categoryUrls": ["https://www.smoothieking.com/menu/bowls/"]
+    },
+    "food": {
+      "id": "menu:p-wrap",
+      "sourceId": "p-wrap",
+      "name": "Veggie Wrap",
+      "url": "https://www.smoothieking.com/menu/food/wrap/",
+      "categoryUrls": ["https://www.smoothieking.com/menu/food/"]
+    },
+    "drink": {
+      "id": "menu:p-drink",
+      "sourceId": "p-drink",
+      "name": "Bottled Water",
+      "url": "https://www.smoothieking.com/menu/grab-and-go/drinks/water/",
+      "categoryUrls": ["https://www.smoothieking.com/menu/grab-and-go/drinks/"]
+    }
+  },
+  "ingredients": [
+    {
+      "id": "ingredient:10",
+      "sourceId": "10",
+      "name": "Kiwi",
+      "slug": "kiwi",
+      "groups": [{ "name": "Fruit", "slug": "fruit" }],
+      "sourceUrls": ["https://www.smoothieking.com/menu/smoothies/berry-blend/"]
+    },
+    {
+      "id": "ingredient:11",
+      "sourceId": "11",
+      "name": "Oats",
+      "slug": "oats",
+      "groups": [{ "name": "Add-ons", "slug": "add-ons" }],
+      "sourceUrls": ["https://www.smoothieking.com/menu/smoothies/berry-blend/"]
+    }
+  ]
+}

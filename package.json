@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "catalog:discover": "node scrapers/discover.js"
+    "catalog:discover": "node scrapers/discover.js",
+    "catalog:scrape": "node scrapers/scrape-catalog.js"
   },
   "dependencies": {
     "@pinecone-database/pinecone": "^6.1.2",

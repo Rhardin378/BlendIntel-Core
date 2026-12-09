@@ -252,6 +252,22 @@ npm run catalog:discover
 
 The command needs no API keys. It reads the public menu and ingredient lists exposed by product customizers, prints counts and sample links, and writes `artifacts/catalog/<run-id>/manifest.json` only if all expected sources pass validation. Keep the manifest out of Git and review its category counts and ingredient-source differences before using it for nutrition extraction. An incomplete listing fails the command rather than silently dropping items.
 
+After reviewing a manifest, extract nutrition from the same run folder:
+
+```bash
+npm run catalog:scrape -- artifacts/catalog/<run-id>/manifest.json
+```
+
+The scraper visits each discovered menu URL, writes `checkpoint.json` as it goes, and classifies each nutrition field as a value, unpublished (source present but empty), or failed (missing or malformed). Unpublished values stay unavailable, never zero. A per-item failure is recorded in `coverage.json` and the run continues. If a shared page layout breaks, the run stops, keeps validated records, and lists unattempted IDs.
+
+Resume against the same manifest after a parser fix:
+
+```bash
+npm run catalog:scrape -- artifacts/catalog/<run-id>/manifest.json --resume
+```
+
+Resume refuses to continue if the manifest file's SHA-256 changed; a new manifest needs a new run. `--rerun` re-extracts records after a shared parser change. `catalog.json` is written only when every discovered ID is validated. A partial checkpoint is for review only, not for sync or embedding.
+
 Dependency installs skip the browser download; install it explicitly for live discovery. PR CI type-checks and runs `npm test` against fixtures without Chromium or live requests. Vercel still handles the build and preview.
 
 ### Testing the API
